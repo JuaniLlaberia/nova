@@ -1,5 +1,5 @@
 """
-PostSource backed by twitterapi.io (https://docs.twitterapi.io). Plain retweets are dropped.
+PostSource for the TwitterAPI.io read format. Plain retweets are dropped.
 """
 import logging
 import math
@@ -135,7 +135,7 @@ def check_status(body: dict[str, Any], handle: str | None = None) -> None:
     message = str(body.get("msg") or "")
     if handle is not None and "not found" in message.lower():
         raise not_found(handle)
-    logger.warning("twitterapi.io error: %s", message)
+    logger.warning("X source error: %s", message)
     raise SourceUnavailableError(UNAVAILABLE_MESSAGE)
 
 def merge_pinned(kept: list[Post], pinned: dict[str, Any] | None, handle: str) -> list[Post]:
@@ -150,6 +150,8 @@ class TwitterApiIoSource:
     """
     PostSource that reads public X data through twitterapi.io.
     """
+    base_url = BASE_URL
+
     def __init__(self, api_key: str, client: httpx.AsyncClient | None = None, backoff_base: float = 0.5) -> None:
         """
         Authenticate with api_key; use client if given (tests), otherwise one client per fetch call.
@@ -173,11 +175,13 @@ class TwitterApiIoSource:
         """
         Send one GET request, raising RetryableError for 429/5xx and SourceUnavailableError for other 4xx.
         """
-        response = await client.get(f"{BASE_URL}{path}", params=params, headers={"X-API-Key": self._api_key})
+        response = await client.get(
+            f"{self.base_url}{path}", params=params, headers={"X-API-Key": self._api_key}, follow_redirects=False,
+        )
         if response.status_code == 429 or response.status_code >= 500:
             raise RetryableError(response.status_code)
-        if response.status_code >= 400:
-            logger.warning("twitterapi.io %s answered HTTP %s", path, response.status_code)
+        if response.status_code >= 300:
+            logger.warning("X source %s answered HTTP %s", path, response.status_code)
             raise SourceUnavailableError(UNAVAILABLE_MESSAGE)
         try:
             return response.json()
@@ -199,12 +203,12 @@ class TwitterApiIoSource:
                 with attempt:
                     return await self._send(client, path, params)
         except RetryableError as error:
-            logger.warning("twitterapi.io %s failed after %s attempts: HTTP %s", path, ATTEMPTS, error.status)
+            logger.warning("X source %s failed after %s attempts: HTTP %s", path, ATTEMPTS, error.status)
             if error.status == 429:
                 raise RateLimitedError(RATE_LIMITED_MESSAGE) from error
             raise SourceUnavailableError(UNAVAILABLE_MESSAGE) from error
         except httpx.TransportError as error:
-            logger.warning("twitterapi.io %s failed after %s attempts: %r", path, ATTEMPTS, error)
+            logger.warning("X source %s failed after %s attempts: %r", path, ATTEMPTS, error)
             raise SourceUnavailableError(UNAVAILABLE_MESSAGE) from error
         raise SourceUnavailableError(UNAVAILABLE_MESSAGE)
 
@@ -256,3 +260,9 @@ class TwitterApiIoSource:
             body = await self._get(client, "/twitter/trends", {"woeid": woeid})
         check_status(body)
         return to_trends(body, location)
+
+class BlipbirdSource(TwitterApiIoSource):
+    """
+    Use the same profile, timeline and trend formats on the separate Blipbird endpoint.
+    """
+    base_url = "https://api.blipbird.com"
