@@ -114,7 +114,7 @@ git clone https://github.com/JuaniLlaberia/eduhub-hackathon.git && cd eduhub-hac
 # Backend + AI (Python 3.14)
 python3.14 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env        # add OPENROUTER_API_KEY; TWITTERAPI_IO_KEY for live X data
+cp .env.example .env        # add OPENROUTER_API_KEY; BLIPBIRD_API_KEY for optional paid X reads
 uvicorn eduhub_backend.app:main --factory --reload
 
 # Frontend (Node 20+), in another terminal
@@ -123,6 +123,7 @@ echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
 npm run dev                 # http://localhost:3000
 ```
 
+- **Live X reads** use `BLIPBIRD_API_KEY` when set. Profiles, timeline pages and Argentina trends are billed separately. Removing the key restores the legacy `TWITTERAPI_IO_KEY` selection (service discontinued). The snapshot tool reads live data even when the app is in demo mode.
 - **No keys?** Set `EDUHUB_FAKE_AI=1` and `DEMO_MODE=1` in `.env` to serve the pre-computed demo reports, or run the frontend alone with `NEXT_PUBLIC_API_MOCK=1`.
 - **Tests:** `pytest src/shared src/backend src/ai` and `cd src/frontend && npm run check`.
 

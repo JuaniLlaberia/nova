@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 import httpx
 import pytest
-from eduhub_backend.sources.twitterapi_io import TwitterApiIoSource
+from eduhub_backend.deps import build_source
+from eduhub_backend.sources.fixture import FixturePostSource
+from eduhub_backend.sources.twitterapi_io import BlipbirdSource, TwitterApiIoSource
+from eduhub_backend.tools.snapshot import default_source
 from eduhub_shared.errors import AccountNotFoundError, RateLimitedError, SourceUnavailableError
 from eduhub_shared.models import MediaType, PostKind
 from eduhub_shared.testing import check_post_source
@@ -318,3 +321,37 @@ async def test_error_messages_do_not_leak_the_api_key(source, api):
     with pytest.raises(SourceUnavailableError) as error:
         await source.fetch_profile(HANDLE)
     assert KEY not in error.value.message
+
+def test_live_reader_is_shared_but_demo_stays_offline(settings):
+    config = settings.model_copy(update={"twitterapi_io_key": "old", "blipbird_api_key": " new "})
+    assert isinstance(build_source(config), FixturePostSource)
+    assert isinstance(default_source(config), BlipbirdSource)
+    live = build_source(config.model_copy(update={"demo_mode": False}))
+    assert isinstance(live, BlipbirdSource)
+    assert live._api_key == "new"
+    legacy = default_source(config.model_copy(update={"blipbird_api_key": "  "}))
+    assert legacy.base_url == "https://api.twitterapi.io"
+    assert legacy._api_key == "old"
+
+async def test_blipbird_reads_profiles_pages_and_trends(api):
+    async with httpx.AsyncClient(transport=httpx.MockTransport(api)) as client:
+        reader = BlipbirdSource("new", client=client, backoff_base=0)
+        await reader.fetch_profile(HANDLE)
+        await reader.fetch_posts(HANDLE, limit=30)
+        await reader.fetch_trends()
+    timeline = api.calls("/twitter/user/last_tweets")
+    assert [request.url.params["cursor"] for request in timeline] == list(api.pages)
+    assert api.calls("/twitter/trends")[0].url.params["woeid"] == "23424747"
+    for request in api.requests:
+        assert request.url.host == "api.blipbird.com"
+        assert request.headers["x-api-key"] == "new"
+
+async def test_blipbird_does_not_forward_credentials_on_redirect():
+    def redirect(request):
+        assert request.url.host == "api.blipbird.com"
+        return httpx.Response(302, headers={"Location": "https://example.org"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(redirect), follow_redirects=True) as client:
+        reader = BlipbirdSource("new", client=client, backoff_base=0)
+        with pytest.raises(SourceUnavailableError):
+            await reader.fetch_profile(HANDLE)

@@ -56,6 +56,7 @@ def fixtures_dir(tmp_path: Path) -> Path:
 def settings(tmp_path: Path, fixtures_dir: Path) -> Settings:
     return Settings(
         _env_file=None,
+        blipbird_api_key=None,
         eduhub_fake_ai=True,
         demo_mode=True,
         frontend_origin=FRONT_ORIGIN,

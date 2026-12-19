@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from eduhub_ai import create_analyzer, create_generator, create_simulator
 from eduhub_backend.settings import Settings
 from eduhub_backend.sources.fixture import FixturePostSource
-from eduhub_backend.sources.twitterapi_io import TwitterApiIoSource
+from eduhub_backend.sources.twitterapi_io import BlipbirdSource, TwitterApiIoSource
 from eduhub_backend.storage import SqliteStore, Store
 from eduhub_shared.fakes import FakeAnalyzer, FakeAudienceSimulator, FakeDraftGenerator, FakePostPublisher
 from eduhub_shared.interfaces import Analyzer, AudienceSimulator, DraftGenerator, PostPublisher, PostSource
@@ -29,13 +29,22 @@ class Deps:
 
 def build_source(settings: Settings) -> PostSource:
     """
-    Return FixturePostSource in DEMO_MODE, otherwise TwitterApiIoSource (which needs TWITTERAPI_IO_KEY).
+    Use local fixtures in demo mode, even when a live source is configured.
     """
     if settings.demo_mode:
         return FixturePostSource(settings.fixtures_dir)
+    return build_live_source(settings)
+
+def build_live_source(settings: Settings) -> TwitterApiIoSource:
+    """
+    Select the paid reader and its matching key for live requests and snapshot generation.
+    """
+    blipbird_key = (settings.blipbird_api_key or "").strip()
+    if blipbird_key:
+        return BlipbirdSource(blipbird_key)
     key = (settings.twitterapi_io_key or "").strip()
     if not key:
-        raise ConfigError("DEMO_MODE=0 needs TWITTERAPI_IO_KEY. Set it, or set DEMO_MODE=1.")
+        raise ConfigError("Live X reads need BLIPBIRD_API_KEY or TWITTERAPI_IO_KEY.")
     return TwitterApiIoSource(key)
 
 def build_ai(settings: Settings) -> tuple[Analyzer, DraftGenerator, AudienceSimulator | None]:

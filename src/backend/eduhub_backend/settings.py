@@ -2,6 +2,7 @@
 Backend configuration, read from environment variables (and .env when present).
 """
 from pathlib import Path
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     database_path: Path = Path("data/eduhub.sqlite3")
     fixtures_dir: Path = Path("src/backend/fixtures")
     twitterapi_io_key: str | None = None
+    blipbird_api_key: str | None = Field(default=None, repr=False)
 
     @property
     def frontend_origins(self) -> list[str]:

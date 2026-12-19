@@ -1,5 +1,5 @@
 """
-Build demo fixtures: fetch accounts from twitterapi.io, analyze them and save <handle>.json + <handle>.report.json.
+Build demo fixtures: fetch live X accounts, analyze them and save <handle>.json + <handle>.report.json.
 
 Usage (repo root): python -m eduhub_backend.tools.snapshot bilinkis [more handles]
                    [--max-posts 200] [--out DIR] [--include-shared]
@@ -10,9 +10,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from pydantic import BaseModel
-from eduhub_backend.deps import ConfigError, build_ai
+from eduhub_backend.deps import ConfigError, build_ai, build_live_source
 from eduhub_backend.settings import Settings
-from eduhub_backend.sources.twitterapi_io import TwitterApiIoSource
 from eduhub_shared.errors import ContractError
 from eduhub_shared.fixtures import load_report, load_snapshot
 from eduhub_shared.interfaces import Analyzer, PostSource
@@ -95,11 +94,11 @@ def default_source(settings: Settings) -> PostSource | None:
     """
     Return a TwitterApiIoSource from settings, or None (after printing why) when the key is missing.
     """
-    key = (settings.twitterapi_io_key or "").strip()
-    if not key:
-        print("Falta TWITTERAPI_IO_KEY (en .env o en el entorno).", file=sys.stderr)
+    try:
+        return build_live_source(settings)
+    except ConfigError:
+        print("Falta BLIPBIRD_API_KEY o TWITTERAPI_IO_KEY (en .env o en el entorno).", file=sys.stderr)
         return None
-    return TwitterApiIoSource(key)
 
 def default_analyzer(settings: Settings) -> Analyzer | None:
     """
